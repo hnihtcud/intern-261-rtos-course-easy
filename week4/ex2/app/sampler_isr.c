@@ -12,6 +12,7 @@
 #include "sampler_isr.h"
 
 QueueHandle_t sample_queue;
+volatile uint32_t drop_raw = 0U;
 
 void sampler_isr_init(void)
 {
@@ -25,13 +26,19 @@ void sampler_isr_init(void)
      *         configMAX_SYSCALL_INTERRUPT_PRIORITY (i.e. a priority value
      *         that is numerically >= the threshold) so FromISR calls are
      *         legal -- see week3/ex1 if you need a refresher on why. */
+    sample_queue = xQueueCreate(16U, sizeof(sensor_sample_t));
+    configASSERT(sample_queue != NULL);
 }
 
 void sampler_timer_callback(void)
 {
-    sensor_sample_t s;
-    mpu6050_read_sample(&s);
+    static sensor_sample_t s;
 
+    mpu6050_read_sample(&s);
+}
+
+void sampler_sample_ready_from_isr(const sensor_sample_t *sample)
+{
     /* BUG (seeded, you must find and fix this): xQueueSend() is the
      * task-context API. Calling it from an ISR is undefined behavior --
      * it can call the scheduler directly instead of deferring via
@@ -40,5 +47,12 @@ void sampler_timer_callback(void)
      * state silently). Replace with xQueueSendFromISR() and the
      * xHigherPriorityTaskWoken + portYIELD_FROM_ISR() pattern from
      * week3/ex1's ack_task wake-up. */
-    xQueueSend(sample_queue, &s, 0);
+    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+
+    if (xQueueSendFromISR(sample_queue, sample,
+                          &xHigherPriorityTaskWoken) != pdPASS) {
+        drop_raw++;
+    }
+
+    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }

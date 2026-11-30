@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 #include "datalogger_types.h"
-
+#include "main.h"
 /* I2C1 init + MPU6050 wake-up (PWR_MGMT_1 = 0). */
 void mpu6050_init(void);
 
